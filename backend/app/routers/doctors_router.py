@@ -8,7 +8,7 @@ from typing       import Optional, List
 from datetime     import datetime
 import logging
 
-from ..middleware.auth_middleware import get_current_user, require_permission
+from ..middleware.auth_middleware import get_current_user, require_permission, require_roles
 from ..config.firebase_config    import get_db
 from google.cloud                import firestore
 
@@ -58,8 +58,14 @@ async def get_doctors(
         db = get_db()
         query = db.collection("doctors")
         
-        if health_center_id:
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        
+        if user_role != "district_admin" and user_center:
+            query = query.where("health_center_id", "==", user_center)
+        elif health_center_id:
             query = query.where("health_center_id", "==", health_center_id)
+            
         if department:
             query = query.where("department", "==", department)
             
@@ -80,7 +86,13 @@ async def get_availability(
     try:
         db = get_db()
         query = db.collection("doctors").where("today_status", "==", "present")
-        if center_id:
+        
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        
+        if user_role != "district_admin" and user_center:
+            query = query.where("health_center_id", "==", user_center)
+        elif center_id:
             query = query.where("health_center_id", "==", center_id)
             
         docs = query.stream()
@@ -102,7 +114,16 @@ async def get_doctor(
         doc = db.collection("doctors").document(doctor_id).get()
         if not doc.exists:
             raise HTTPException(status_code=404, detail="Doctor profile not found")
-        return {"id": doc.id, **doc.to_dict()}
+            
+        doc_data = doc.to_dict()
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        
+        if user_role != "district_admin" and user_center:
+            if doc_data.get("health_center_id") != user_center:
+                raise HTTPException(status_code=403, detail="Access denied.")
+                
+        return {"id": doc.id, **doc_data}
     except HTTPException:
         raise
     except Exception as e:
@@ -113,7 +134,7 @@ async def get_doctor(
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_doctor(
     doctor: DoctorCreate,
-    user:   dict = Depends(require_permission("doctors")),
+    user:   dict = Depends(require_roles("district_admin")),
 ):
     """Add a new doctor to the registry."""
     try:
@@ -136,7 +157,7 @@ async def create_doctor(
 async def update_doctor(
     doctor_id: str,
     updates:   DoctorUpdate,
-    user:      dict = Depends(require_permission("doctors")),
+    user:      dict = Depends(require_roles("district_admin")),
 ):
     """Update doctor profile details."""
     try:
@@ -158,7 +179,7 @@ async def update_doctor(
 @router.delete("/{doctor_id}")
 async def delete_doctor(
     doctor_id: str,
-    user:      dict = Depends(require_permission("doctors")),
+    user:      dict = Depends(require_roles("district_admin")),
 ):
     """Remove a doctor from the registry."""
     try:
@@ -179,25 +200,33 @@ async def delete_doctor(
 async def mark_attendance(
     doctor_id:  str,
     attendance: AttendanceMark,
-    user:       dict = Depends(get_current_user),
+    user:       dict = Depends(require_roles("health_centre_admin")),
 ):
     """Mark doctor's daily attendance."""
     try:
         db = get_db()
         doc_ref = db.collection("doctors").document(doctor_id)
-        if not doc_ref.get().exists:
+        doc_snap = doc_ref.get()
+        if not doc_snap.exists:
             raise HTTPException(status_code=404, detail="Doctor not found")
+            
+        doc_data = doc_snap.to_dict()
+        user_center = user.get("healthCenterId")
+        if doc_data.get("health_center_id") != user_center:
+            raise HTTPException(status_code=403, detail="Access denied. Doctor belongs to another health centre.")
             
         # Update today_status
         doc_ref.update({"today_status": attendance.status})
         
-        # Log to attendance subcollection or main collection
+        # Log to attendance subcollection
         db.collection("attendance").document().set({
             "doctor_id": doctor_id,
             "status": attendance.status,
             "date": attendance.date,
             "timestamp": firestore.SERVER_TIMESTAMP,
-            "marked_by": user.get("uid")
+            "marked_by": user.get("uid"),
+            "healthCenterId": user_center,
+        })
         })
         
         # In case of doctor absence, generate alert

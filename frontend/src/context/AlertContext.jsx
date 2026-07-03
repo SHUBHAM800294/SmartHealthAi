@@ -37,7 +37,7 @@ export const AlertProvider = ({ children }) => {
 
     let alertQuery
 
-    if (['district_officer', 'cmho'].includes(profile.role)) {
+    if (profile.role === 'district_admin') {
       alertQuery = query(
         collection(db, 'alerts'),
         where('isActive', '==', true),

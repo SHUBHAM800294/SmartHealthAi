@@ -75,7 +75,7 @@ const NAV_ITEMS = [
     icon: Map,
     labelKey: 'nav.district',
     module: 'district',
-    allowedRoles: ['district_officer', 'cmho'],
+    allowedRoles: ['district_admin'],
     highlight: true,
   },
   {

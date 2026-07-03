@@ -37,6 +37,11 @@ async def get_dashboard_summary(
     try:
         db = get_db()
         
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        if user_role != "district_admin" and user_center:
+            center_id = user_center
+            
         # 1. Patients Registered Today and Yesterday
         today_start, today_end = get_day_range(0)
         yesterday_start, yesterday_end = get_day_range(1)
@@ -125,6 +130,11 @@ async def get_dashboard_stats(
     try:
         db = get_db()
         
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        if user_role != "district_admin" and user_center:
+            center_id = user_center
+            
         # 1. Patient Trend (Past 7 Days)
         patient_trend = []
         days_of_week = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]

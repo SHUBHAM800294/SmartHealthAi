@@ -6,7 +6,7 @@ from fastapi      import APIRouter, Depends, HTTPException, Query, status
 from typing       import Optional, List
 import logging
 
-from ..middleware.auth_middleware import get_current_user
+from ..middleware.auth_middleware import get_current_user, require_permission
 from ..config.firebase_config    import get_db
 from google.cloud                import firestore
 
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/district", tags=["District"])
 # ------------------------------------
 
 @router.get("/summary")
-async def get_district_summary(user: dict = Depends(get_current_user)):
+async def get_district_summary(user: dict = Depends(require_permission("district"))):
     """Aggregate statistics across all health centers in the district."""
     try:
         db = get_db()
@@ -66,7 +66,7 @@ async def get_district_summary(user: dict = Depends(get_current_user)):
 
 
 @router.get("/critical-centers")
-async def get_critical_centers(user: dict = Depends(get_current_user)):
+async def get_critical_centers(user: dict = Depends(require_permission("district"))):
     """Retrieve centers flagged with critical status."""
     try:
         db = get_db()
@@ -79,7 +79,7 @@ async def get_critical_centers(user: dict = Depends(get_current_user)):
 
 
 @router.get("/heatmap")
-async def get_heatmap_data(user: dict = Depends(get_current_user)):
+async def get_heatmap_data(user: dict = Depends(require_permission("district"))):
     """Retrieve latitude/longitude coordinates and risk level mappings for the district heatmap."""
     try:
         db = get_db()
@@ -100,7 +100,7 @@ async def get_heatmap_data(user: dict = Depends(get_current_user)):
 
 
 @router.get("/alerts")
-async def get_district_alerts(user: dict = Depends(get_current_user)):
+async def get_district_alerts(user: dict = Depends(require_permission("district"))):
     """Retrieve active district-wide alerts."""
     try:
         db = get_db()

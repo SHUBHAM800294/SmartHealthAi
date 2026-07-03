@@ -24,30 +24,19 @@ import {
 import { auth, db } from './firebase'
 
 // -------------------------------------------------------
+// -------------------------------------------------------
 // Role & Permission definitions
 // -------------------------------------------------------
 export const ROLES = {
-  DISTRICT_OFFICER: 'district_officer',
-  CMHO:             'cmho',
-  HOSPITAL_ADMIN:   'hospital_admin',
-  PHC_ADMIN:        'phc_admin',
-  DOCTOR:           'doctor',
-  PHARMACIST:       'pharmacist',
-  LAB_TECH:         'lab_tech',
-  RECEPTIONIST:     'receptionist',
-  PATIENT:          'patient',
+  DISTRICT_ADMIN:      'district_admin',
+  HEALTH_CENTRE_ADMIN: 'health_centre_admin',
+  DOCTOR:              'doctor',
 }
 
 export const ROLE_PERMISSIONS = {
-  district_officer: ['dashboard', 'district', 'patients', 'medicines', 'doctors', 'beds', 'laboratory', 'health_centers', 'reports', 'alerts'],
-  cmho:             ['dashboard', 'district', 'patients', 'medicines', 'doctors', 'beds', 'laboratory', 'health_centers', 'reports', 'alerts'],
-  hospital_admin:   ['dashboard', 'patients', 'medicines', 'doctors', 'beds', 'laboratory', 'reports'],
-  phc_admin:        ['dashboard', 'patients', 'medicines', 'doctors', 'beds', 'laboratory'],
-  doctor:           ['dashboard', 'patients', 'beds'],
-  pharmacist:       ['dashboard', 'medicines'],
-  lab_tech:         ['dashboard', 'laboratory'],
-  receptionist:     ['dashboard', 'patients', 'beds'],
-  patient:          ['dashboard'],
+  district_admin:      ['dashboard', 'district', 'health_centers', 'reports', 'alerts', 'users'],
+  health_centre_admin: ['dashboard', 'patients', 'medicines', 'doctors', 'beds', 'laboratory', 'reports', 'alerts'],
+  doctor:              ['dashboard', 'patients', 'medicines', 'laboratory'],
 }
 
 export const canAccess = (role, module) =>
@@ -67,7 +56,7 @@ export const registerUser = async ({ email, password, displayName, role, healthC
       uid:            user.uid,
       email:          user.email,
       displayName,
-      role:           role || 'receptionist',
+      role:           role || 'doctor',
       healthCenterId: healthCenterId || null,
       isActive:       true,
       language:       'en',
@@ -117,7 +106,7 @@ export const loginWithGoogle = async () => {
         uid:            user.uid,
         email:          user.email,
         displayName:    user.displayName,
-        role:           'receptionist',
+        role:           'doctor',
         healthCenterId: null,
         isActive:       true,
         language:       'en',

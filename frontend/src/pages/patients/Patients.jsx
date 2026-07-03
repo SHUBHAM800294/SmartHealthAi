@@ -99,9 +99,11 @@ export default function Patients() {
           <button onClick={load} disabled={loading} className="btn-secondary btn-sm">
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
-          <button onClick={() => navigate('/patients/register')} className="btn-primary">
-            <Plus className="w-4 h-4" /> Register Patient
-          </button>
+          {profile?.role === 'health_centre_admin' && (
+            <button onClick={() => navigate('/patients/register')} className="btn-primary">
+              <Plus className="w-4 h-4" /> Register Patient
+            </button>
+          )}
         </div>
       </div>
 

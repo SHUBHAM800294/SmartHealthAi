@@ -8,7 +8,7 @@ from typing       import Optional, List
 import logging
 from datetime     import datetime, timedelta
 
-from ..middleware.auth_middleware import require_permission
+from ..middleware.auth_middleware import require_permission, require_roles
 from ..config.firebase_config    import get_db
 from google.cloud                import firestore
 
@@ -63,8 +63,14 @@ async def get_medicines(
         db = get_db()
         query = db.collection("medicines")
         
-        if health_center_id:
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        
+        if user_role != "district_admin" and user_center:
+            query = query.where("health_center_id", "==", user_center)
+        elif health_center_id:
             query = query.where("health_center_id", "==", health_center_id)
+            
         if category:
             query = query.where("category", "==", category)
             
@@ -110,7 +116,14 @@ async def get_low_stock(user: dict = Depends(require_permission("medicines"))):
     """Get all medicines below minimum stock level."""
     try:
         db = get_db()
-        docs = db.collection("medicines").stream()
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        
+        query = db.collection("medicines")
+        if user_role != "district_admin" and user_center:
+            query = query.where("health_center_id", "==", user_center)
+            
+        docs = query.stream()
         low = []
         for d in docs:
             data = d.to_dict()
@@ -129,8 +142,15 @@ async def get_expiring_soon(
     """Get medicines expiring within the specified number of days."""
     try:
         db = get_db()
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        
+        query = db.collection("medicines")
+        if user_role != "district_admin" and user_center:
+            query = query.where("health_center_id", "==", user_center)
+            
         cutoff = (datetime.now() + timedelta(days=days)).strftime("%Y-%m-%d")
-        docs = db.collection("medicines").stream()
+        docs = query.stream()
         expiring = []
         for d in docs:
             data = d.to_dict()
@@ -165,7 +185,15 @@ async def get_medicine(
         doc = db.collection("medicines").document(medicine_id).get()
         if not doc.exists:
             raise HTTPException(status_code=404, detail="Medicine not found")
-        return {"id": doc.id, **doc.to_dict()}
+        
+        med_data = doc.to_dict()
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        if user_role != "district_admin" and user_center:
+            if med_data.get("health_center_id") != user_center:
+                raise HTTPException(status_code=403, detail="Access denied.")
+                
+        return {"id": doc.id, **med_data}
     except HTTPException:
         raise
     except Exception as e:
@@ -176,13 +204,16 @@ async def get_medicine(
 @router.post("")
 async def create_medicine(
     medicine: MedicineCreate,
-    user:     dict = Depends(require_permission("medicines")),
+    user:     dict = Depends(require_roles("health_centre_admin")),
 ):
     """Add a new medicine to inventory."""
     try:
         db = get_db()
+        
+        # Enforce registration to admin's health center
         data = {
             **medicine.model_dump(exclude_none=True),
+            "health_center_id": user.get("healthCenterId"),
             "created_at":    firestore.SERVER_TIMESTAMP,
             "updated_at":    firestore.SERVER_TIMESTAMP,
             "created_by":    user.get("uid"),
@@ -198,14 +229,20 @@ async def create_medicine(
 async def update_medicine(
     medicine_id: str,
     updates:     MedicineUpdate,
-    user:        dict = Depends(require_permission("medicines")),
+    user:        dict = Depends(require_roles("health_centre_admin")),
 ):
     """Update medicine parameters."""
     try:
         db = get_db()
         ref = db.collection("medicines").document(medicine_id)
-        if not ref.get().exists:
+        doc_snap = ref.get()
+        if not doc_snap.exists:
             raise HTTPException(status_code=404, detail="Medicine not found")
+            
+        med_data = doc_snap.to_dict()
+        user_center = user.get("healthCenterId")
+        if med_data.get("health_center_id") != user_center:
+            raise HTTPException(status_code=403, detail="Access denied.")
             
         update_data = {k: v for k, v in updates.model_dump(exclude_none=True).items()}
         update_data["updated_at"] = firestore.SERVER_TIMESTAMP
@@ -221,14 +258,21 @@ async def update_medicine(
 @router.delete("/{medicine_id}")
 async def delete_medicine(
     medicine_id: str,
-    user:        dict = Depends(require_permission("medicines")),
+    user:        dict = Depends(require_roles("health_centre_admin")),
 ):
     """Delete a medicine record from inventory."""
     try:
         db = get_db()
         ref = db.collection("medicines").document(medicine_id)
-        if not ref.get().exists:
+        doc_snap = ref.get()
+        if not doc_snap.exists:
             raise HTTPException(status_code=404, detail="Medicine not found")
+            
+        med_data = doc_snap.to_dict()
+        user_center = user.get("healthCenterId")
+        if med_data.get("health_center_id") != user_center:
+            raise HTTPException(status_code=403, detail="Access denied.")
+            
         ref.delete()
         return {"message": "Medicine deleted successfully"}
     except HTTPException:
@@ -247,6 +291,17 @@ async def get_stock_history(
     """Retrieve history of stock adjustments/transactions for a medicine."""
     try:
         db = get_db()
+        doc_snap = db.collection("medicines").document(medicine_id).get()
+        if not doc_snap.exists:
+            raise HTTPException(status_code=404, detail="Medicine not found")
+            
+        med_data = doc_snap.to_dict()
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        if user_role != "district_admin" and user_center:
+            if med_data.get("health_center_id") != user_center:
+                raise HTTPException(status_code=403, detail="Access denied.")
+                
         docs = db.collection("stock_logs")\
                  .where("medicine_id", "==", medicine_id)\
                  .order_by("timestamp", direction=firestore.Query.DESCENDING)\
@@ -254,6 +309,8 @@ async def get_stock_history(
                  .stream()
         logs = [{"id": d.id, **d.to_dict()} for d in docs]
         return logs
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error fetching stock logs for {medicine_id}: {e}")
         raise HTTPException(status_code=500, detail="Failed to retrieve stock logs")
@@ -263,7 +320,7 @@ async def get_stock_history(
 async def update_stock(
     medicine_id: str,
     update:      StockUpdate,
-    user:        dict = Depends(require_permission("medicines")),
+    user:        dict = Depends(require_roles("health_centre_admin")),
 ):
     """Update stock level, record transactions log, and automatically trigger low-stock alerts."""
     try:
@@ -274,6 +331,10 @@ async def update_stock(
             raise HTTPException(status_code=404, detail="Medicine not found")
             
         med_data = doc_snap.to_dict()
+        user_center = user.get("healthCenterId")
+        if med_data.get("health_center_id") != user_center:
+            raise HTTPException(status_code=403, detail="Access denied.")
+            
         current_qty = med_data.get("quantity", 0)
         new_qty = max(0, current_qty + update.quantity_change)
         

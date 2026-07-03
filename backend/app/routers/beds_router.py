@@ -8,7 +8,7 @@ from typing       import Optional, List
 from datetime     import datetime
 import logging
 
-from ..middleware.auth_middleware import get_current_user, require_permission
+from ..middleware.auth_middleware import get_current_user, require_permission, require_roles
 from ..config.firebase_config    import get_db
 from google.cloud                import firestore
 
@@ -49,8 +49,14 @@ async def get_beds(
         db = get_db()
         query = db.collection("beds")
         
-        if health_center_id:
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        
+        if user_role != "district_admin" and user_center:
+            query = query.where("health_center_id", "==", user_center)
+        elif health_center_id:
             query = query.where("health_center_id", "==", health_center_id)
+            
         if type:
             query = query.where("type", "==", type)
         if status:
@@ -73,7 +79,13 @@ async def get_beds_summary(
     try:
         db = get_db()
         query = db.collection("beds")
-        if center_id:
+        
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        
+        if user_role != "district_admin" and user_center:
+            query = query.where("health_center_id", "==", user_center)
+        elif center_id:
             query = query.where("health_center_id", "==", center_id)
             
         docs = query.stream()
@@ -102,7 +114,16 @@ async def get_bed(
         doc = db.collection("beds").document(bed_id).get()
         if not doc.exists:
             raise HTTPException(status_code=404, detail="Bed not found")
-        return {"id": doc.id, **doc.to_dict()}
+            
+        bed_data = doc.to_dict()
+        user_role = user.get("role", "")
+        user_center = user.get("healthCenterId")
+        
+        if user_role != "district_admin" and user_center:
+            if bed_data.get("health_center_id") != user_center:
+                raise HTTPException(status_code=403, detail="Access denied.")
+                
+        return {"id": doc.id, **bed_data}
     except HTTPException:
         raise
     except Exception as e:
@@ -113,13 +134,16 @@ async def get_bed(
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_bed(
     bed:  BedCreate,
-    user: dict = Depends(require_permission("beds")),
+    user: dict = Depends(require_roles("health_centre_admin")),
 ):
     """Add a new bed to a center."""
     try:
         db = get_db()
+        
+        # Enforce center assignment to admin's center
         data = {
             **bed.model_dump(),
+            "health_center_id": user.get("healthCenterId"),
             "patient_name": None,
             "allocated_at": None,
             "created_at": firestore.SERVER_TIMESTAMP
@@ -136,14 +160,20 @@ async def create_bed(
 async def update_bed(
     bed_id:  str,
     updates: BedUpdate,
-    user:    dict = Depends(require_permission("beds")),
+    user:    dict = Depends(require_roles("health_centre_admin")),
 ):
     """Update bed parameters."""
     try:
         db = get_db()
         ref = db.collection("beds").document(bed_id)
-        if not ref.get().exists:
+        bed_snap = ref.get()
+        if not bed_snap.exists:
             raise HTTPException(status_code=404, detail="Bed not found")
+            
+        bed_data = bed_snap.to_dict()
+        user_center = user.get("healthCenterId")
+        if bed_data.get("health_center_id") != user_center:
+            raise HTTPException(status_code=403, detail="Access denied.")
             
         update_data = {k: v for k, v in updates.model_dump(exclude_none=True).items()}
         ref.update(update_data)
@@ -159,7 +189,7 @@ async def update_bed(
 async def allocate_bed(
     bed_id:   str,
     payload:  BedAllocate,
-    user:     dict = Depends(get_current_user),
+    user:     dict = Depends(require_roles("health_centre_admin")),
 ):
     """Allocate bed to a patient."""
     try:
@@ -170,6 +200,10 @@ async def allocate_bed(
             raise HTTPException(status_code=404, detail="Bed not found")
             
         bed_data = bed_snap.to_dict()
+        user_center = user.get("healthCenterId")
+        if bed_data.get("health_center_id") != user_center:
+            raise HTTPException(status_code=403, detail="Access denied.")
+            
         if bed_data.get("status") == "occupied":
             raise HTTPException(status_code=400, detail="Bed is already occupied")
             
@@ -213,14 +247,20 @@ async def allocate_bed(
 @router.post("/{bed_id}/discharge")
 async def discharge_bed(
     bed_id: str,
-    user:   dict = Depends(get_current_user),
+    user:   dict = Depends(require_roles("health_centre_admin")),
 ):
     """Discharge patient from a bed, freeing the bed."""
     try:
         db = get_db()
         ref = db.collection("beds").document(bed_id)
-        if not ref.get().exists:
+        bed_snap = ref.get()
+        if not bed_snap.exists:
             raise HTTPException(status_code=404, detail="Bed not found")
+            
+        bed_data = bed_snap.to_dict()
+        user_center = user.get("healthCenterId")
+        if bed_data.get("health_center_id") != user_center:
+            raise HTTPException(status_code=403, detail="Access denied.")
             
         ref.update({
             "status": "available",

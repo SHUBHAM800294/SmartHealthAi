@@ -9,20 +9,23 @@ from firebase_admin     import auth
 from functools          import wraps
 import logging
 
+from ..config.firebase_config import get_db
+
 logger  = logging.getLogger(__name__)
 bearer  = HTTPBearer(auto_error=False)
 
 # Role permission mapping
 ROLE_PERMISSIONS = {
-    "district_officer": ["all"],
-    "cmho":             ["all"],
-    "hospital_admin":   ["dashboard", "patients", "medicines", "doctors", "beds", "laboratory", "reports"],
-    "phc_admin":        ["dashboard", "patients", "medicines", "doctors", "beds", "laboratory"],
-    "doctor":           ["dashboard", "patients", "beds"],
-    "pharmacist":       ["dashboard", "medicines"],
-    "lab_tech":         ["dashboard", "laboratory"],
-    "receptionist":     ["dashboard", "patients", "beds"],
-    "patient":          ["dashboard"],
+    "district_admin": [
+        "dashboard", "district", "health_centers", "reports", "alerts", "users",
+        "medicines", "patients", "doctors", "beds", "laboratory"
+    ],
+    "health_centre_admin": [
+        "dashboard", "patients", "medicines", "doctors", "beds", "laboratory", "reports", "alerts"
+    ],
+    "doctor": [
+        "dashboard", "patients", "medicines", "laboratory"
+    ]
 }
 
 
@@ -30,7 +33,7 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer),
 ) -> dict:
     """
-    Verify Firebase ID token and return decoded user claims.
+    Verify Firebase ID token and return decoded user claims merged with Firestore profile.
     """
     if not credentials:
         raise HTTPException(
@@ -42,6 +45,18 @@ async def get_current_user(
 
     try:
         decoded_token = auth.verify_id_token(token)
+        uid = decoded_token.get("uid")
+
+        # Fetch user role and healthCenterId from Firestore
+        db = get_db()
+        if db is not None and uid:
+            user_doc = db.collection("users").document(uid).get()
+            if user_doc.exists:
+                user_data = user_doc.to_dict()
+                decoded_token["role"] = user_data.get("role")
+                decoded_token["healthCenterId"] = user_data.get("healthCenterId")
+                decoded_token["displayName"] = user_data.get("displayName")
+
         return decoded_token
     except auth.ExpiredIdTokenError:
         raise HTTPException(

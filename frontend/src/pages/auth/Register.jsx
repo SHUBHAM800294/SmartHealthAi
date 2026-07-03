@@ -2,24 +2,19 @@
  * Register Page — New user registration with role selection
  */
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useForm }           from 'react-hook-form'
 import { useTranslation }    from 'react-i18next'
 import toast                 from 'react-hot-toast'
 import { Eye, EyeOff, UserPlus, Loader2 } from 'lucide-react'
 import { registerUser, ROLES }  from '../../services/authService'
+import { healthCenterAPI }      from '../../services/apiService'
 
 const ROLE_OPTIONS = [
-  { value: ROLES.DISTRICT_OFFICER, label: 'District Health Officer' },
-  { value: ROLES.CMHO,             label: 'CMHO' },
-  { value: ROLES.HOSPITAL_ADMIN,   label: 'Hospital Administrator' },
-  { value: ROLES.PHC_ADMIN,        label: 'PHC Administrator' },
-  { value: ROLES.DOCTOR,           label: 'Doctor' },
-  { value: ROLES.PHARMACIST,       label: 'Pharmacist' },
-  { value: ROLES.LAB_TECH,         label: 'Lab Technician' },
-  { value: ROLES.RECEPTIONIST,     label: 'Receptionist' },
-  { value: ROLES.PATIENT,          label: 'Patient' },
+  { value: ROLES.DISTRICT_ADMIN,      label: 'District Administrator' },
+  { value: ROLES.HEALTH_CENTRE_ADMIN, label: 'Health Centre Administrator' },
+  { value: ROLES.DOCTOR,              label: 'Doctor' },
 ]
 
 export default function Register() {
@@ -27,14 +22,29 @@ export default function Register() {
   const navigate = useNavigate()
   const [showPass,  setShowPass]  = useState(false)
   const [loading,   setLoading]   = useState(false)
+  const [centers,   setCenters]   = useState([])
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm()
   const password = watch('password')
+  const selectedRole = watch('role')
+  const showCenterSelect = selectedRole === 'health_centre_admin' || selectedRole === 'doctor'
 
-  const onSubmit = async ({ email, password, displayName, role }) => {
+  useEffect(() => {
+    const loadCenters = async () => {
+      try {
+        const res = await healthCenterAPI.getAll()
+        setCenters(res.centers || res.health_centers || res || [])
+      } catch (err) {
+        console.error('Failed to load health centers:', err.message)
+      }
+    }
+    loadCenters()
+  }, [])
+
+  const onSubmit = async ({ email, password, displayName, role, healthCenterId }) => {
     setLoading(true)
     try {
-      await registerUser({ email, password, displayName, role })
+      await registerUser({ email, password, displayName, role, healthCenterId })
       toast.success('Account created! Please sign in.')
       navigate('/login')
     } catch (err) {
@@ -98,6 +108,23 @@ export default function Register() {
           </select>
           {errors.role && <p className="text-xs text-danger-600 mt-1">{errors.role.message}</p>}
         </div>
+
+        {/* Health Center Selection */}
+        {showCenterSelect && (
+          <div>
+            <label className="label">Health Centre *</label>
+            <select
+              className={`input ${errors.healthCenterId ? 'input-error' : ''}`}
+              {...register('healthCenterId', { required: 'Please select a health centre' })}
+            >
+              <option value="">Select health centre</option>
+              {centers.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+            {errors.healthCenterId && <p className="text-xs text-danger-600 mt-1">{errors.healthCenterId.message}</p>}
+          </div>
+        )}
 
         {/* Password */}
         <div>

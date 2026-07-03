@@ -126,7 +126,7 @@ export default function App() {
                     </Route>
 
                     {/* District Command — Admin only */}
-                    <Route element={<RoleGuard module="district" allowedRoles={['district_officer', 'cmho']} />}>
+                    <Route element={<RoleGuard module="district" allowedRoles={['district_admin']} />}>
                       <Route path="/district" element={<DistrictCommand />} />
                     </Route>
 

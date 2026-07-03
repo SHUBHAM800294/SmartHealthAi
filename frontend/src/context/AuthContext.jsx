@@ -87,12 +87,10 @@ export const AuthProvider = ({ children }) => {
     canAccess,
     hasRole,
     isAuthenticated:    !!user,
-    isAdmin:            ['district_officer', 'cmho', 'hospital_admin', 'phc_admin'].includes(profile?.role),
+    isAdmin:            ['district_admin', 'health_centre_admin'].includes(profile?.role),
     isDoctor:           profile?.role === 'doctor',
-    isPharmacist:       profile?.role === 'pharmacist',
-    isLabTech:          profile?.role === 'lab_tech',
-    isPatient:          profile?.role === 'patient',
-    isDistrictOfficer:  ['district_officer', 'cmho'].includes(profile?.role),
+    isDistrictAdmin:    profile?.role === 'district_admin',
+    isHealthCentreAdmin: profile?.role === 'health_centre_admin',
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

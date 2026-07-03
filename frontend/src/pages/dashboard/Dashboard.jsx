@@ -27,7 +27,7 @@ import toast                from 'react-hot-toast'
 
 export default function Dashboard() {
   const { t }                         = useTranslation()
-  const { profile }                   = useAuth()
+  const { profile, isDistrictAdmin }  = useAuth()
   const { criticalCount }             = useAlerts()
   const navigate                      = useNavigate()
 
@@ -45,7 +45,7 @@ export default function Dashboard() {
   const fetchAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      const centerId = profile?.isDistrictOfficer ? undefined : profile?.healthCenterId
+      const centerId = isDistrictAdmin ? undefined : profile?.healthCenterId
 
       const [summaryRes, statsRes, actRes] = await Promise.all([
         dashboardAPI.getSummary(centerId),
@@ -62,19 +62,19 @@ export default function Dashboard() {
     } finally {
       setLoading(false)
     }
-  }, [profile?.healthCenterId, profile?.isDistrictOfficer])
+  }, [profile?.healthCenterId, isDistrictAdmin])
 
   // Fetch AI insights separately (slower, non-blocking)
   const fetchInsights = useCallback(async () => {
     try {
       const data = await aiAPI.getInsights(
-        profile?.isDistrictOfficer ? undefined : profile?.healthCenterId,
+        isDistrictAdmin ? undefined : profile?.healthCenterId,
       )
       setAIInsights(data)
     } catch {
       // Non-critical — insights panel shows empty state
     }
-  }, [profile?.healthCenterId, profile?.isDistrictOfficer])
+  }, [profile?.healthCenterId, isDistrictAdmin])
 
   useEffect(() => {
     fetchAll()

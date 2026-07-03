@@ -15,15 +15,15 @@ service cloud.firestore {
     }
 
     function isDistrictAdmin() {
-      return isAuthenticated() && userRole() in ['district_officer', 'cmho'];
+      return isAuthenticated() && userRole() == 'district_admin';
     }
 
     function isCentreAdmin() {
-      return isAuthenticated() && userRole() in ['hospital_admin', 'phc_admin'];
+      return isAuthenticated() && userRole() == 'health_centre_admin';
     }
 
     function isHealthWorker() {
-      return isAuthenticated() && userRole() in ['doctor', 'pharmacist', 'lab_tech', 'receptionist'];
+      return isAuthenticated() && userRole() == 'doctor';
     }
 
     function isSameCentre(resource) {
@@ -47,15 +47,15 @@ service cloud.firestore {
     // -----------------------------------------------
     match /patients/{patientId} {
       allow read:   if isAuthenticated() && (isDistrictAdmin() || isCentreAdmin() || isHealthWorker());
-      allow create: if isAuthenticated() && (isCentreAdmin() || isHealthWorker());
-      allow update: if isAuthenticated() && (isCentreAdmin() || isHealthWorker());
-      allow delete: if isDistrictAdmin();
+      allow create: if isAuthenticated() && isCentreAdmin();
+      allow update: if isAuthenticated() && isCentreAdmin();
+      allow delete: if isAuthenticated() && isCentreAdmin();
 
       // Patient visits sub-collection
       match /visits/{visitId} {
         allow read:   if isAuthenticated();
-        allow create: if isAuthenticated() && userRole() in ['doctor', 'phc_admin', 'hospital_admin'];
-        allow update: if isAuthenticated() && userRole() == 'doctor';
+        allow create: if isAuthenticated() && isHealthWorker();
+        allow update: if isAuthenticated() && isHealthWorker();
       }
     }
 
@@ -64,9 +64,9 @@ service cloud.firestore {
     // -----------------------------------------------
     match /medicines/{medicineId} {
       allow read:   if isAuthenticated();
-      allow create: if isAuthenticated() && (isCentreAdmin() || userRole() == 'pharmacist');
-      allow update: if isAuthenticated() && (isCentreAdmin() || userRole() == 'pharmacist');
-      allow delete: if isDistrictAdmin() || isCentreAdmin();
+      allow create: if isAuthenticated() && isCentreAdmin();
+      allow update: if isAuthenticated() && isCentreAdmin();
+      allow delete: if isAuthenticated() && isCentreAdmin();
     }
 
     // -----------------------------------------------
@@ -74,7 +74,7 @@ service cloud.firestore {
     // -----------------------------------------------
     match /stock_logs/{logId} {
       allow read:   if isAuthenticated();
-      allow create: if isAuthenticated() && (isCentreAdmin() || userRole() == 'pharmacist');
+      allow create: if isAuthenticated() && isCentreAdmin();
       allow update, delete: if false; // Immutable audit log
     }
 
@@ -92,15 +92,21 @@ service cloud.firestore {
     // -----------------------------------------------
     match /beds/{bedId} {
       allow read:   if isAuthenticated();
-      allow write:  if isAuthenticated() && (isCentreAdmin() || isHealthWorker());
+      allow write:  if isAuthenticated() && isCentreAdmin();
     }
 
     // -----------------------------------------------
     // Laboratories
     // -----------------------------------------------
-    match /laboratories/{labId} {
+    match /laboratory_tests/{testId} {
       allow read:  if isAuthenticated();
-      allow write: if isAuthenticated() && (isCentreAdmin() || userRole() == 'lab_tech');
+      allow write: if isAuthenticated() && isCentreAdmin();
+    }
+
+    match /laboratory_queue/{queueId} {
+      allow read:   if isAuthenticated();
+      allow create: if isAuthenticated() && isHealthWorker();
+      allow update: if isAuthenticated() && isCentreAdmin();
     }
 
     // -----------------------------------------------
