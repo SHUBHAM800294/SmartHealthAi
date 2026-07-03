@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Environment variables — real credentials must never be committed
+.env.local
+.env.production
+.env.*.local
+backend/.env
+# The root frontend/.env contains only placeholders and IS safe to commit
+
+# Build outputs
+frontend/dist/
+frontend/build/
+
+# Firebase
+.firebase/
+firebase-debug.log
+.firebaserc
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Python
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Coverage
+htmlcov/
+.coverage
+
+# Secrets
+service-account.json
+*-credentials.json
+*.pem
+*.key

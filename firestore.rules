@@ -1,0 +1,153 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -----------------------------------------------
+    // Helper functions
+    // -----------------------------------------------
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isDistrictAdmin() {
+      return isAuthenticated() && userRole() in ['district_officer', 'cmho'];
+    }
+
+    function isCentreAdmin() {
+      return isAuthenticated() && userRole() in ['hospital_admin', 'phc_admin'];
+    }
+
+    function isHealthWorker() {
+      return isAuthenticated() && userRole() in ['doctor', 'pharmacist', 'lab_tech', 'receptionist'];
+    }
+
+    function isSameCentre(resource) {
+      return resource.data.health_center_id ==
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.healthCenterId;
+    }
+
+    // -----------------------------------------------
+    // Users Collection
+    // -----------------------------------------------
+    match /users/{userId} {
+      // Users can read/write their own profile
+      // District admins can read all
+      allow read:  if isAuthenticated() && (request.auth.uid == userId || isDistrictAdmin());
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+      allow create: if isAuthenticated();
+    }
+
+    // -----------------------------------------------
+    // Patients Collection
+    // -----------------------------------------------
+    match /patients/{patientId} {
+      allow read:   if isAuthenticated() && (isDistrictAdmin() || isCentreAdmin() || isHealthWorker());
+      allow create: if isAuthenticated() && (isCentreAdmin() || isHealthWorker());
+      allow update: if isAuthenticated() && (isCentreAdmin() || isHealthWorker());
+      allow delete: if isDistrictAdmin();
+
+      // Patient visits sub-collection
+      match /visits/{visitId} {
+        allow read:   if isAuthenticated();
+        allow create: if isAuthenticated() && userRole() in ['doctor', 'phc_admin', 'hospital_admin'];
+        allow update: if isAuthenticated() && userRole() == 'doctor';
+      }
+    }
+
+    // -----------------------------------------------
+    // Medicines Collection
+    // -----------------------------------------------
+    match /medicines/{medicineId} {
+      allow read:   if isAuthenticated();
+      allow create: if isAuthenticated() && (isCentreAdmin() || userRole() == 'pharmacist');
+      allow update: if isAuthenticated() && (isCentreAdmin() || userRole() == 'pharmacist');
+      allow delete: if isDistrictAdmin() || isCentreAdmin();
+    }
+
+    // -----------------------------------------------
+    // Stock Logs
+    // -----------------------------------------------
+    match /stock_logs/{logId} {
+      allow read:   if isAuthenticated();
+      allow create: if isAuthenticated() && (isCentreAdmin() || userRole() == 'pharmacist');
+      allow update, delete: if false; // Immutable audit log
+    }
+
+    // -----------------------------------------------
+    // Doctors / Attendance
+    // -----------------------------------------------
+    match /attendance/{attendanceId} {
+      allow read:   if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && (isCentreAdmin() || isDistrictAdmin());
+    }
+
+    // -----------------------------------------------
+    // Beds
+    // -----------------------------------------------
+    match /beds/{bedId} {
+      allow read:   if isAuthenticated();
+      allow write:  if isAuthenticated() && (isCentreAdmin() || isHealthWorker());
+    }
+
+    // -----------------------------------------------
+    // Laboratories
+    // -----------------------------------------------
+    match /laboratories/{labId} {
+      allow read:  if isAuthenticated();
+      allow write: if isAuthenticated() && (isCentreAdmin() || userRole() == 'lab_tech');
+    }
+
+    // -----------------------------------------------
+    // Health Centres
+    // -----------------------------------------------
+    match /health_centers/{centreId} {
+      allow read:   if isAuthenticated();
+      allow write:  if isDistrictAdmin();
+    }
+
+    // -----------------------------------------------
+    // Alerts
+    // -----------------------------------------------
+    match /alerts/{alertId} {
+      allow read:   if isAuthenticated();
+      allow create: if isAuthenticated();  // Any user can create alerts
+      allow update: if isAuthenticated();  // For marking as read
+      allow delete: if isDistrictAdmin();
+    }
+
+    // -----------------------------------------------
+    // Predictions / Reports (read-only for all auth)
+    // -----------------------------------------------
+    match /predictions/{predId} {
+      allow read:   if isAuthenticated();
+      allow write:  if false; // Written only by backend
+    }
+
+    match /reports/{reportId} {
+      allow read:   if isAuthenticated();
+      allow write:  if isDistrictAdmin();
+    }
+
+    // -----------------------------------------------
+    // Districts (read-only for all auth)
+    // -----------------------------------------------
+    match /districts/{districtId} {
+      allow read:  if isAuthenticated();
+      allow write: if isDistrictAdmin();
+    }
+
+    // -----------------------------------------------
+    // Notifications
+    // -----------------------------------------------
+    match /notifications/{notifId} {
+      allow read, update: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      allow create: if isAuthenticated();
+    }
+  }
+}
